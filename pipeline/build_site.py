@@ -9,7 +9,11 @@ worth avoiding a fetch for. The site therefore has no external requests at all
 and works from a file:// path, off a USB stick, or on a phone with no signal.
 
 Usage:  python3 pipeline/build_site.py
-Writes: site/
+Writes: docs/
+
+Named docs/ rather than site/ because GitHub Pages will serve a branch's root
+or its docs/ folder and nothing else -- so this is the one output path that
+needs no deploy step at all: build, commit, push.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "site"
+OUT = ROOT / "docs"
 BIBLE = Path(
     "/Users/rocky/Desktop/HiddenWord-Android/app/src/main/assets/web_bible.txt"
 )
@@ -797,7 +801,7 @@ def main() -> int:
         single_page_html(documents, verses, standalone=True), encoding="utf-8"
     )
 
-    print("OK  site/")
+    print("OK  docs/")
     for path in sorted(OUT.iterdir()):
         print(f"    {path.stat().st_size / 1024:>7.0f} KB  {path.name}")
     return 0

@@ -1,12 +1,14 @@
 # Westminster catechism content
 
+**Read it here: https://sundar1205.github.io/westminster-catechism/**
+
 Turns the Westminster Shorter and Larger Catechisms into structured JSON for the
 app, with every scripture proof resolved to a verse ID that HiddenWord's bundled
 World English Bible can actually look up.
 
 ```bash
 ./build.sh          # parse + validate -> out/*.json
-./build.sh --site   # and generate the website -> site/
+./build.sh --site   # and generate the website -> docs/
 ```
 
 The build fails rather than emitting partial content.
@@ -142,11 +144,10 @@ joins the memory list under a `c:wsc.1` style ID, so the existing spaced
 repetition drills it with the same four modes it uses for verses — nothing in
 `MemoryStore` is catechism-specific.
 
-**The website.** `pipeline/build_site.py` generates `site/` from the same JSON.
+**The website.** `pipeline/build_site.py` generates `docs/` from the same JSON.
 The verses each catechism cites are embedded in its page (93 KB for the Shorter,
 412 KB for the Larger, deduplicated), so the site makes no external requests and
-works from a `file://` path with no server. Host it by copying `site/` anywhere
-static — GitHub Pages, Netlify, Cloudflare Pages.
+works from a `file://` path with no server. `docs/` is what GitHub Pages serves, so publishing is: build, commit, push.
 
 ## Layout
 
@@ -161,7 +162,7 @@ pipeline/refs.py         scripture reference notation -> verse IDs
 pipeline/books.py        book names and abbreviations -> web_bible.txt names
 pipeline/gaps.py         verses WEB omits or renumbers
 pipeline/validate.py     checks every reference against web_bible.txt
-pipeline/build_site.py   out/*.json -> site/
+pipeline/build_site.py   out/*.json -> docs/
 ```
 
 Neither source uses the Orthodox Presbyterian Church's 1978 proof-text
