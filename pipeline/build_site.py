@@ -81,10 +81,12 @@ def proof_html(proof: dict) -> str:
     )
 
 
-def question_html(question: dict) -> str:
+def question_html(question: dict, prefix: str = "") -> str:
+    """One question. `prefix` keeps ids unique when both books share a page."""
     number = question["number"]
+    anchor = f"{prefix}q{number}"
     parts = [
-        f'<article class="qa" id="q{number}">',
+        f'<article class="qa" id="{anchor}" data-n="{number}">',
         f'<h3><span class="num">{number}</span> {esc(question["question"])}</h3>',
         f'<p class="answer">{esc(question["answer"])}</p>',
     ]
@@ -108,7 +110,7 @@ def question_html(question: dict) -> str:
             parts.append("</div></div>")
         parts.append("</div>")
 
-    parts.append(f'<a class="permalink" href="#q{number}">#{number}</a>')
+    parts.append(f'<a class="permalink" href="#{anchor}">#{number}</a>')
     parts.append("</article>")
     return "".join(parts)
 
@@ -604,12 +606,17 @@ function apply(query) {
   const number = /^\\d+$/.test(q) ? q : null;
   let shown = 0;
 
+  // On the combined page only the catechism on screen is being searched, so
+  // the count has to ignore the one that is switched off.
+  const active = document.querySelector('.book:not(.hidden)');
+  const inScope = (el) => !active || active.contains(el);
+
   for (const el of questions) {
-    const match = number
-      ? el.id === 'q' + number
-      : haystack.get(el).includes(q);
+    const match = (number
+      ? el.dataset.n === number
+      : haystack.get(el).includes(q));
     el.classList.toggle('hidden', !match);
-    if (match) shown++;
+    if (match && inScope(el)) shown++;
   }
 
   for (const section of sections) {
@@ -628,6 +635,115 @@ if (search) {
   apply(search.value);
 }
 """
+
+
+def single_page_html(documents: list[tuple[dict, str, str]], verses: dict[str, str]) -> str:
+    """Both catechisms as one self-contained page, for publishing as an artifact.
+
+    Same content and styling as the multi-page site; the difference is that
+    everything is inlined, so the file can be handed round on its own.
+
+    This page carries no <meta charset>, because whatever publishes it supplies
+    the <head>. So it is emitted as pure ASCII instead of trusting the server to
+    declare UTF-8: the prose is escaped to HTML entities, and the verse JSON to
+    \\uXXXX escapes -- entities are *not* decoded inside a <script> block, so
+    the two halves cannot share one escaping pass.
+    """
+    cited: dict[str, str] = {}
+    sections: list[str] = []
+    buttons: list[str] = []
+
+    for index, (document, _filename, short) in enumerate(documents):
+        meta = document["catechism"]
+        divisions = {d["id"]: d for d in document["divisions"]}
+
+        for question in document["questions"]:
+            for clause in question["clauses"]:
+                for proof in clause["proofs"] + clause.get("secondaryProofs", []):
+                    for verse_id in proof.get("verseIds", []):
+                        if verse_id in verses:
+                            cited[verse_id] = verses[verse_id]
+
+        buttons.append(
+            f'<button class="switch{" on" if index == 0 else ""}" data-book="{meta["id"]}">'
+            f'{esc(short)}<span class="yr">{meta["yearAdopted"]}</span></button>'
+        )
+
+        body: list[str] = []
+        current = None
+        for question in document["questions"]:
+            if question["divisionId"] != current:
+                if current is not None:
+                    body.append("</section>")
+                current = question["divisionId"]
+                division = divisions[current]
+                body.append(f'<section class="division">')
+                body.append(
+                    f'<h2>{esc(division["title"])}'
+                    f'<span class="range">{division["firstQuestion"]}–'
+                    f'{division["lastQuestion"]}</span></h2>'
+                )
+            body.append(question_html(question, prefix=f'{meta["id"]}-'))
+        if current is not None:
+            body.append("</section>")
+
+        sections.append(
+            f'<div class="book{"" if index == 0 else " hidden"}" data-book="{meta["id"]}">'
+            f'{"".join(body)}</div>'
+        )
+
+    page = f"""<title>The Westminster Catechisms</title>
+<style>
+{STYLE}
+.switcher {{ display: flex; gap: 0.5rem; margin-top: 1.75rem; }}
+.switch {{
+  flex: 1; font-family: var(--sans); font-size: 0.875rem; font-weight: 600;
+  color: var(--ink-2); background: var(--surface); cursor: pointer;
+  border: 1px solid var(--rule); border-radius: 3px; padding: 0.6rem 0.5rem;
+  display: flex; flex-direction: column; gap: 0.1rem; line-height: 1.2;
+}}
+.switch:hover {{ border-color: var(--accent); }}
+.switch.on {{ background: var(--accent); border-color: var(--accent); color: #fff; }}
+.switch .yr {{ font-size: 0.6875rem; font-weight: 400; opacity: 0.7; }}
+</style>
+
+<header class="page-head">
+  <h1>The Westminster Catechisms</h1>
+  <p class="sub">Agreed by the Assembly of Divines at Westminster, approved by the
+     General Assembly of the Church of Scotland in 1648. In full, with every
+     scripture proof the divines attached to it — tap a reference to read it.</p>
+  <div class="switcher">{"".join(buttons)}</div>
+  <input id="search" type="search" placeholder="Search the questions, or type a number"
+         autocomplete="off" aria-label="Search">
+  <p id="count" class="count" hidden></p>
+</header>
+
+<main id="content">{"".join(sections)}</main>
+
+<footer>
+  <p>Both catechisms are public domain, as is the
+     <a href="https://worldenglish.bible/">World English Bible</a> quoted here.
+     Nothing on this page needs permission to reuse.</p>
+</footer>
+
+<script id="verses" type="application/json">{json.dumps(cited, ensure_ascii=True)}</script>
+<script>
+{APP_JS}
+
+// Switching between the two catechisms; search applies within the active one.
+const books = Array.from(document.querySelectorAll('.book'));
+document.querySelectorAll('.switch').forEach((button) => {{
+  button.addEventListener('click', () => {{
+    document.querySelectorAll('.switch').forEach((b) => b.classList.remove('on'));
+    button.classList.add('on');
+    books.forEach((b) => b.classList.toggle('hidden', b.dataset.book !== button.dataset.book));
+    if (search) {{ search.value = ''; apply(''); }}
+    window.scrollTo({{ top: 0 }});
+  }});
+}});
+</script>
+"""
+    return page.encode("ascii", "xmlcharrefreplace").decode("ascii")
 
 
 def main() -> int:
@@ -650,6 +766,10 @@ def main() -> int:
     (OUT / "index.html").write_text(index_html(documents), encoding="utf-8")
     (OUT / "style.css").write_text(STYLE, encoding="utf-8")
     (OUT / "app.js").write_text(APP_JS, encoding="utf-8")
+    # Both books in one self-contained file, for publishing or passing around.
+    (OUT / "catechisms-single.html").write_text(
+        single_page_html(documents, verses), encoding="utf-8"
+    )
 
     print("OK  site/")
     for path in sorted(OUT.iterdir()):

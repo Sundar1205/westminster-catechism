@@ -58,12 +58,17 @@ function apply(query) {
   const number = /^\d+$/.test(q) ? q : null;
   let shown = 0;
 
+  // On the combined page only the catechism on screen is being searched, so
+  // the count has to ignore the one that is switched off.
+  const active = document.querySelector('.book:not(.hidden)');
+  const inScope = (el) => !active || active.contains(el);
+
   for (const el of questions) {
-    const match = number
-      ? el.id === 'q' + number
-      : haystack.get(el).includes(q);
+    const match = (number
+      ? el.dataset.n === number
+      : haystack.get(el).includes(q));
     el.classList.toggle('hidden', !match);
-    if (match) shown++;
+    if (match && inScope(el)) shown++;
   }
 
   for (const section of sections) {
