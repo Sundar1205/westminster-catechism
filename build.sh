@@ -7,5 +7,6 @@ set -e
 cd "$(dirname "$0")"
 
 python3 pipeline/parse_wsc.py
+python3 pipeline/parse_wlc.py
 echo
 python3 pipeline/validate.py "$@"

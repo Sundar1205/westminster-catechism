@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import gaps
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCUMENT = ROOT / "out" / "wsc.json"
+DOCUMENTS = [ROOT / "out" / "wsc.json", ROOT / "out" / "wlc.json"]
 DEFAULT_BIBLE = Path(
     "/Users/rocky/Desktop/HiddenWord-Android/app/src/main/assets/web_bible.txt"
 )
@@ -49,15 +49,8 @@ def load_bible(path: Path) -> tuple[set[str], dict[tuple[str, int], int]]:
     return ids, dict(chapter_lengths)
 
 
-def main() -> int:
-    bible_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_BIBLE
-    if not bible_path.exists():
-        print(f"Bible file not found: {bible_path}", file=sys.stderr)
-        return 2
-
-    verse_ids, chapter_lengths = load_bible(bible_path)
-    document = json.loads(DOCUMENT.read_text(encoding="utf-8"))
-
+def check(document: dict, verse_ids: set[str], chapter_lengths: dict) -> dict:
+    """Validates one catechism document; returns a report."""
     missing_verses: list[str] = []
     missing_chapters: list[str] = []
     bad_spans: list[str] = []
@@ -97,27 +90,54 @@ def main() -> int:
                                 f"Q{number} clause {index}: {ref['display']} -> {verse_id}"
                             )
 
-    problems = missing_verses + missing_chapters + bad_spans
-    if problems:
-        print(f"FAILED with {len(problems)} problem(s):", file=sys.stderr)
-        for problem in problems[:40]:
-            print(f"  {problem}", file=sys.stderr)
-        if len(problems) > 40:
-            print(f"  ... and {len(problems) - 40} more", file=sys.stderr)
-        return 1
+    return {
+        "problems": missing_verses + missing_chapters + bad_spans,
+        "resolved": resolved,
+        "whole_chapters": whole_chapters,
+        "known_gaps": known_gaps,
+    }
 
-    questions = len(document["questions"])
-    clauses = sum(len(q["clauses"]) for q in document["questions"])
-    print(f"OK  {questions} questions, {clauses} clauses, all spans valid")
-    print(f"    {resolved} verse references resolve against {bible_path.name}")
-    print(f"    {whole_chapters} whole-chapter references, all present")
 
-    if known_gaps:
-        print(f"\n    {len(known_gaps)} reference(s) cite a verse WEB does not contain:")
-        for gap in known_gaps:
-            print(f"      {gap}")
-            print(f"        {gaps.reason(gap.split(' -> ')[-1])}")
-    return 0
+def main() -> int:
+    bible_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_BIBLE
+    if not bible_path.exists():
+        print(f"Bible file not found: {bible_path}", file=sys.stderr)
+        return 2
+
+    verse_ids, chapter_lengths = load_bible(bible_path)
+    status = 0
+
+    for path in DOCUMENTS:
+        if not path.exists():
+            print(f"SKIP {path.name} (not built)")
+            continue
+
+        document = json.loads(path.read_text(encoding="utf-8"))
+        report = check(document, verse_ids, chapter_lengths)
+        name = document["catechism"]["name"]
+
+        if report["problems"]:
+            problems = report["problems"]
+            print(f"FAILED {name}: {len(problems)} problem(s)", file=sys.stderr)
+            for problem in problems[:40]:
+                print(f"  {problem}", file=sys.stderr)
+            if len(problems) > 40:
+                print(f"  ... and {len(problems) - 40} more", file=sys.stderr)
+            status = 1
+            continue
+
+        questions = len(document["questions"])
+        clauses = sum(len(q["clauses"]) for q in document["questions"])
+        print(f"OK  {name}")
+        print(f"    {questions} questions, {clauses} clauses, all spans valid")
+        print(f"    {report['resolved']} verse references resolve against {bible_path.name}")
+        print(f"    {report['whole_chapters']} whole-chapter references, all present")
+
+        for gap in report["known_gaps"]:
+            print(f"    note: {gap}")
+            print(f"          {gaps.reason(gap.split(' -> ')[-1])}")
+
+    return status
 
 
 if __name__ == "__main__":

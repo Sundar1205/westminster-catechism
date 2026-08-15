@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import clauses as clauses_mod
 import gaps
 import refs as refs_mod
 
@@ -30,7 +31,6 @@ VERSE_PREFIX = "b:"  # matches HiddenWord's AppLanguage.ENGLISH.versePrefix
 
 QUESTION_START = re.compile(r"^(\d+)\.\s+(.*)$")
 PROOF_START = re.compile(r"^\((\d+)\)\s*(.*)$")
-MARKER = re.compile(r"\s*\((\d+)\)")
 # Secondary proofs sit in brackets: "(1) I Cor. 10:31. [ Ps 86; Is 60:21 ]"
 BRACKETED = re.compile(r"\[([^\]]*)\]")
 
@@ -108,44 +108,6 @@ def partition(lines: list[str]) -> tuple[str, str, list[str]]:
     return question, " ".join(answer_parts), proof_lines
 
 
-def split_clauses(answer: str) -> tuple[str, list[dict]]:
-    """Removes the (n) markers, returning the clean answer and clause spans.
-
-    Every clause satisfies clean[start:end] == text, so the app can highlight a
-    clause in the full answer without re-deriving offsets.
-    """
-    clean_parts: list[str] = []
-    clauses: list[dict] = []
-    cursor = 0
-    position = 0
-
-    def add(segment: str, marker: int | None) -> None:
-        nonlocal position
-        start = position
-        clean_parts.append(segment)
-        position += len(segment)
-        # Pull the start past the whitespace and punctuation the previous
-        # clause ended on, so a clause reads as a phrase rather than ", and...".
-        offset = 0
-        while offset < len(segment) and segment[offset] in " ,;:":
-            offset += 1
-        clauses.append({"marker": marker, "start": start + offset, "end": position})
-
-    for match in MARKER.finditer(answer):
-        add(answer[cursor:match.start()], int(match.group(1)))
-        cursor = match.end()
-
-    trailing = answer[cursor:]
-    if trailing.strip():
-        add(trailing, None)
-
-    clean = "".join(clean_parts)
-    for clause in clauses:
-        clause["text"] = clean[clause["start"]:clause["end"]].strip()
-        clause["end"] = clause["start"] + len(clause["text"])
-    return clean, [c for c in clauses if c["text"]]
-
-
 def parse_proofs(proof_lines: list[str], number: int) -> dict[int, dict]:
     """Parses proof lines into {marker: {primary: [...], secondary: [...]}}."""
     parsed: dict[int, dict] = {}
@@ -179,7 +141,10 @@ def ref_json(ref: refs_mod.Ref) -> dict:
     if ref.whole_chapter:
         out["wholeChapter"] = True
     else:
-        out["verseIds"] = ref.verse_ids
+        verse_ids, moved = gaps.resolve(ref.verse_ids)
+        out["verseIds"] = verse_ids
+        if moved:
+            out["relocated"] = moved
     if ref.comparison:
         out["comparison"] = True
     if ref.is_title:
@@ -202,7 +167,7 @@ def main() -> int:
     for number, lines in blocks:
         try:
             question_text, answer_raw, proof_lines = partition(lines)
-            answer, clauses = split_clauses(answer_raw)
+            answer, clauses = clauses_mod.split(answer_raw, clauses_mod.PAREN_MARKER)
             proofs = parse_proofs(proof_lines, number)
 
             markers_in_answer = {c["marker"] for c in clauses if c["marker"]}

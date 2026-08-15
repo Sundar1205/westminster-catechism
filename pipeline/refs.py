@@ -148,6 +148,87 @@ def parse_line(line: str, prefix: str = "b:") -> list[Ref]:
     return refs
 
 
+# The Larger Catechism edition prints each proof as a reference followed by the
+# verse text -- "Romans 11:36. For of him, and through him..." -- so references
+# have to be found inside prose rather than split out of a list. The book name
+# is anchored to a capital letter and the chapter:verse colon does most of the
+# discriminating; anything this matches is still checked against web_bible.txt.
+_BOOK = r"""(?:[1-3]\s+|I{1,3}\s+)?[A-Z][a-z]+\.?(?:\s+of\s+[A-Z][a-z]+)?"""
+
+SCAN = re.compile(
+    rf"""\b(?P<book>{_BOOK})
+        \s+(?P<chapter>\d+):(?P<verses>\d+(?:\s*[-–]\s*\d+)?
+                             (?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*)""",
+    re.VERBOSE,
+)
+
+# A handful of proofs cite a whole chapter, or a verse of a one-chapter book,
+# with no colon at all: "Psalm 145. I will extol thee..." / "3 John 12.".
+# Only matched at the start of a note or after a sentence ends, so an ordinary
+# capitalised word inside quoted scripture cannot be mistaken for one.
+COLONLESS = re.compile(
+    rf"""(?:^|(?<=[.;]\s))
+        (?P<book>{_BOOK})
+        \s+(?P<chapter>\d+)
+        (?=[.,;]|\s|$)""",
+    re.VERBOSE,
+)
+
+
+def scan(text: str, prefix: str = "b:") -> list[Ref]:
+    """Finds every scripture reference in a block of prose.
+
+    Unrecognised book names are skipped rather than raised on: the text being
+    scanned is scripture quotation, so a capitalised word followed by numbers
+    is not necessarily a malformed reference. Coverage is checked instead by
+    asserting that every proof note yields at least one reference.
+    """
+    found: list[tuple[int, Ref]] = []
+    spans: list[tuple[int, int]] = []
+
+    for match in SCAN.finditer(text):
+        book = books.lookup(match.group("book"))
+        if book is None:
+            continue
+        try:
+            verses = parse_verse_spec(match.group("verses"), match.group(0))
+        except ParseError:
+            continue
+        chapter = int(match.group("chapter"))
+        spans.append(match.span())
+        found.append((match.start(), Ref(
+            book=book,
+            chapter=chapter,
+            verses=verses,
+            display=f"{book} {chapter}:{compress(verses)}",
+            verse_ids=[f"{prefix}{book}.{chapter}.{v}" for v in verses],
+        )))
+
+    for match in COLONLESS.finditer(text):
+        # A colon-form reference already covers this text; don't count it twice.
+        if any(start < match.end() and match.start() < end for start, end in spans):
+            continue
+        book = books.lookup(match.group("book"))
+        if book is None:
+            continue
+        number = int(match.group("chapter"))
+        if book in books.SINGLE_CHAPTER:
+            chapter, verses = 1, [number]
+            display = f"{book} {number}"
+        else:
+            chapter, verses = number, None
+            display = f"{book} {number}"
+        found.append((match.start(), Ref(
+            book=book,
+            chapter=chapter,
+            verses=verses,
+            display=display,
+            verse_ids=[f"{prefix}{book}.{chapter}.{v}" for v in (verses or [])],
+        )))
+
+    return [ref for _, ref in sorted(found, key=lambda pair: pair[0])]
+
+
 def compress(verses: list[int]) -> str:
     """[7, 8, 9, 16] -> '7-9, 16' -- keeps displays close to the printed text."""
     parts: list[str] = []

@@ -1,11 +1,17 @@
 # Corrections to the source text
 
-Every edit made to `wsc-1647.txt` after download, so the file's provenance
-stays auditable. The rule: fix the source, document it here, never work around
-it in the parser -- a parser workaround hides the problem from the next reader.
+Every edit made to a source file after download, so provenance stays auditable.
+The rule: fix the source, document it here, never work around it in the parser
+-- a parser workaround hides the problem from the next reader.
 
-Source: <https://gist.github.com/lojic/4ebec7df210093bf15f1>
-"The original text of 1647, with the Assembly's proof texts."
+**Shorter Catechism** — `wsc-1647.txt`, from
+<https://gist.github.com/lojic/4ebec7df210093bf15f1>, "the original text of
+1647, with the Assembly's proof texts".
+
+**Larger Catechism** — `wlc-1648.txt`, extracted with `pdftotext -layout` from
+the Free Presbyterian Church of Scotland's edition,
+<https://www.freepresbyterian.org/uploads/Larger_Catechism.pdf>, "approved anno
+1648 ... with the proofs from the Scripture".
 
 ---
 
@@ -52,3 +58,27 @@ marker is a typo for `(1)`.
 Changed `(12)` to `(1)`.
 
 *Verify against a printed edition before release.*
+
+---
+
+## WLC Q127 — superscript extracted with a leading space
+
+**Line 1068.** The PDF extraction separated one proof marker from the word it
+belongs to:
+
+```
+A. The honour which inferiors owe to their superiors is, all due reverence in
+heart,658 word, 659
+and behaviour;660
+```
+
+Every other marker in the document is attached to the preceding character, which
+is how the parser tells markers apart from the enumerations inside answers
+("these rules are to be observed: 1. That the law is perfect"). With the space
+present, `659` was read as `59` and the run 1..1303 broke.
+
+Changed `word, 659` to `word,659`.
+
+This is an extraction artefact rather than an error in the printed edition, and
+it was the only one — the marker run is otherwise unbroken from 1 to 1303, which
+is what the build asserts.

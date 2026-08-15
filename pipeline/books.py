@@ -1,9 +1,12 @@
-"""Maps the 1647 text's book abbreviations onto the book names used in
-HiddenWord's web_bible.txt, which are the strings verse IDs are built from.
+"""Maps the catechisms' book names onto the names used in HiddenWord's
+web_bible.txt, which are the strings verse IDs are built from.
 
-The catechism uses Roman numerals for numbered books ("I Cor."), the Bible file
-uses digits ("1 Corinthians"), so every numbered book needs both spellings.
-Unknown abbreviations are an error, never a silent drop -- see refs.parse_ref.
+The two sources spell books differently: the Shorter Catechism text uses Roman
+numerals and abbreviations ("II Tim."), the Larger Catechism edition uses modern
+full names ("2 Timothy"). Both have to resolve to the same canonical name, so
+CANONICAL below is registered alongside the abbreviations.
+
+Unknown book names are an error, never a silent drop -- see refs.parse_line.
 """
 
 # Abbreviation (lowercased, trailing period stripped) -> web_bible.txt book name.
@@ -69,15 +72,45 @@ BOOKS = {
 }
 
 
+# The 66 book names exactly as web_bible.txt spells them. Verse IDs are built
+# from these, so this list is the authority for what a valid book name is.
+CANONICAL = [
+    "Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua",
+    "Judges", "Ruth", "1 Samuel", "2 Samuel", "1 Kings", "2 Kings",
+    "1 Chronicles", "2 Chronicles", "Ezra", "Nehemiah", "Esther", "Job",
+    "Psalm", "Proverbs", "Ecclesiastes", "Song of Solomon", "Isaiah",
+    "Jeremiah", "Lamentations", "Ezekiel", "Daniel", "Hosea", "Joel", "Amos",
+    "Obadiah", "Jonah", "Micah", "Nahum", "Habakkuk", "Zephaniah", "Haggai",
+    "Zechariah", "Malachi", "Matthew", "Mark", "Luke", "John", "Acts",
+    "Romans", "1 Corinthians", "2 Corinthians", "Galatians", "Ephesians",
+    "Philippians", "Colossians", "1 Thessalonians", "2 Thessalonians",
+    "1 Timothy", "2 Timothy", "Titus", "Philemon", "Hebrews", "James",
+    "1 Peter", "2 Peter", "1 John", "2 John", "3 John", "Jude", "Revelation",
+]
+
 # In a one-chapter book a bare number is a verse, not a chapter: "III John 12"
 # means 3 John verse 12. Parsed as a chapter it silently becomes a reference to
 # a chapter that does not exist.
 SINGLE_CHAPTER = {"Obadiah", "Philemon", "2 John", "3 John", "Jude"}
 
+_ROMAN = {"1": "i", "2": "ii", "3": "iii"}
+
 
 def normalise(token: str) -> str:
     """Lowercase, collapse spaces, drop periods -- 'II  Tim.' -> 'ii tim'."""
     return " ".join(token.replace(".", " ").lower().split())
+
+
+def _register_canonical() -> None:
+    """Adds each full book name, and its Roman-numeral spelling, to BOOKS."""
+    for name in CANONICAL:
+        BOOKS.setdefault(normalise(name), name)
+        head, _, tail = name.partition(" ")
+        if head in _ROMAN:
+            BOOKS.setdefault(f"{_ROMAN[head]} {tail.lower()}", name)
+
+
+_register_canonical()
 
 
 def lookup(token: str) -> str | None:
