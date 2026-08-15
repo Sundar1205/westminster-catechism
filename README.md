@@ -5,11 +5,11 @@ app, with every scripture proof resolved to a verse ID that HiddenWord's bundled
 World English Bible can actually look up.
 
 ```bash
-./build.sh
+./build.sh          # parse + validate -> out/*.json
+./build.sh --site   # and generate the website -> site/
 ```
 
-Writes `out/wsc.json` and `out/wlc.json`. The build fails rather than emitting
-partial content.
+The build fails rather than emitting partial content.
 
 | | Questions | Clauses | References | Median clause | Median answer |
 | --- | --- | --- | --- | --- | --- |
@@ -134,6 +134,20 @@ instead of a blank line.
 where WEB actually holds the text — so the reader sees "Romans 16:27" and gets
 the right verse. `pipeline/gaps.py` holds both lists.
 
+## Where the output goes
+
+**The app.** `out/*.json` are copied into HiddenWord's `app/src/main/assets/`,
+loaded by `data/Catechism.kt`, and browsed from the Catechism tab. An answer
+joins the memory list under a `c:wsc.1` style ID, so the existing spaced
+repetition drills it with the same four modes it uses for verses — nothing in
+`MemoryStore` is catechism-specific.
+
+**The website.** `pipeline/build_site.py` generates `site/` from the same JSON.
+The verses each catechism cites are embedded in its page (93 KB for the Shorter,
+412 KB for the Larger, deduplicated), so the site makes no external requests and
+works from a `file://` path with no server. Host it by copying `site/` anywhere
+static — GitHub Pages, Netlify, Cloudflare Pages.
+
 ## Layout
 
 ```
@@ -147,6 +161,7 @@ pipeline/refs.py         scripture reference notation -> verse IDs
 pipeline/books.py        book names and abbreviations -> web_bible.txt names
 pipeline/gaps.py         verses WEB omits or renumbers
 pipeline/validate.py     checks every reference against web_bible.txt
+pipeline/build_site.py   out/*.json -> site/
 ```
 
 Neither source uses the Orthodox Presbyterian Church's 1978 proof-text
