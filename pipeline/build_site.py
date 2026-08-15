@@ -637,14 +637,23 @@ if (search) {
 """
 
 
-def single_page_html(documents: list[tuple[dict, str, str]], verses: dict[str, str]) -> str:
+def single_page_html(
+    documents: list[tuple[dict, str, str]],
+    verses: dict[str, str],
+    standalone: bool = False,
+) -> str:
     """Both catechisms as one self-contained page, for publishing as an artifact.
 
     Same content and styling as the multi-page site; the difference is that
     everything is inlined, so the file can be handed round on its own.
 
-    This page carries no <meta charset>, because whatever publishes it supplies
-    the <head>. So it is emitted as pure ASCII instead of trusting the server to
+    With standalone=False the page has no <head> of its own, because whatever
+    publishes it supplies one. With standalone=True it is a complete document --
+    which is what hosting a single file needs, since a fragment inherits no
+    charset and, more visibly, no viewport, leaving phones to render it at
+    desktop width.
+
+    Either way it is emitted as pure ASCII rather than trusting the server to
     declare UTF-8: the prose is escaped to HTML entities, and the verse JSON to
     \\uXXXX escapes -- entities are *not* decoded inside a <script> block, so
     the two halves cannot share one escaping pass.
@@ -692,7 +701,15 @@ def single_page_html(documents: list[tuple[dict, str, str]], verses: dict[str, s
             f'{"".join(body)}</div>'
         )
 
-    page = f"""<title>The Westminster Catechisms</title>
+    head = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="The Westminster Shorter and Larger Catechisms with the Assembly's own scripture proofs, readable in full.">
+""" if standalone else ""
+
+    page = f"""{head}<title>The Westminster Catechisms</title>
 <style>
 {STYLE}
 .switcher {{ display: flex; gap: 0.5rem; margin-top: 1.75rem; }}
@@ -742,7 +759,11 @@ document.querySelectorAll('.switch').forEach((button) => {{
   }});
 }});
 </script>
+{"</body></html>" if standalone else ""}
 """
+    if standalone:
+        # The <style>/<body> boundary: everything above stays in head.
+        page = page.replace("</style>\n\n<header", "</style>\n</head>\n<body>\n<header", 1)
     return page.encode("ascii", "xmlcharrefreplace").decode("ascii")
 
 
@@ -766,9 +787,14 @@ def main() -> int:
     (OUT / "index.html").write_text(index_html(documents), encoding="utf-8")
     (OUT / "style.css").write_text(STYLE, encoding="utf-8")
     (OUT / "app.js").write_text(APP_JS, encoding="utf-8")
-    # Both books in one self-contained file, for publishing or passing around.
+    # Both books in one file. The "single" build has no <head> of its own, for
+    # publishing somewhere that supplies one; the standalone build is a complete
+    # document, for hosting or emailing on its own.
     (OUT / "catechisms-single.html").write_text(
         single_page_html(documents, verses), encoding="utf-8"
+    )
+    (OUT / "catechisms-standalone.html").write_text(
+        single_page_html(documents, verses, standalone=True), encoding="utf-8"
     )
 
     print("OK  site/")
